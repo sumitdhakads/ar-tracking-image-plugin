@@ -240,4 +240,115 @@ class ArModelBuilder: NSObject {
         
     }
     
+    // Creates a node from a given image (PNG/JPG) in the Flutter assets folder
+    // imagePath should be the Flutter asset key (already looked up)
+    func makeNodeFromImage(name: String, imagePath: String, transformation: Array<NSNumber>?, width: Float = 1.0, height: Float = 1.0) -> SCNNode? {
+        let node: SCNNode = SCNNode()
+        
+        // imagePath is already the Flutter asset key from FlutterDartProject.lookupKey
+        guard let image = UIImage(named: imagePath, in: Bundle.main, compatibleWith: nil) else {
+            print("Unable to load image: \(imagePath)")
+            return nil
+        }
+        
+        // Create a plane geometry with the specified dimensions
+        let plane = SCNPlane(width: CGFloat(width), height: CGFloat(height))
+        
+        // Create material with the image
+        let material = SCNMaterial()
+        material.diffuse.contents = image
+        material.isDoubleSided = true
+        plane.materials = [material]
+        
+        node.geometry = plane
+        node.name = name
+        
+        // Rotate plane to face up (planes are vertical by default in SceneKit)
+        node.eulerAngles.x = -.pi / 2
+        
+        if let transform = transformation {
+            node.transform = deserializeMatrix4(transform)
+        }
+        
+        return node
+    }
+    
+    // Creates a node from a given image (PNG/JPG) in the app's documents directory
+    func makeNodeFromFileSystemImage(name: String, imagePath: String, transformation: Array<NSNumber>?, width: Float = 1.0, height: Float = 1.0) -> SCNNode? {
+        let node: SCNNode = SCNNode()
+        
+        let paths = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
+        let documentsDirectory = paths[0]
+        let targetPath = documentsDirectory.appendingPathComponent(imagePath).path
+        
+        guard let image = UIImage(contentsOfFile: targetPath) else {
+            print("Unable to load image from file system: \(targetPath)")
+            return nil
+        }
+        
+        // Create a plane geometry with the specified dimensions
+        let plane = SCNPlane(width: CGFloat(width), height: CGFloat(height))
+        
+        // Create material with the image
+        let material = SCNMaterial()
+        material.diffuse.contents = image
+        material.isDoubleSided = true
+        plane.materials = [material]
+        
+        node.geometry = plane
+        node.name = name
+        
+        // Rotate plane to face up (planes are vertical by default in SceneKit)
+        node.eulerAngles.x = -.pi / 2
+        
+        if let transform = transformation {
+            node.transform = deserializeMatrix4(transform)
+        }
+        
+        return node
+    }
+    
+    // Creates a node from a given image (PNG/JPG) URL loaded from the web
+    func makeNodeFromWebImage(name: String, imageURL: String, transformation: Array<NSNumber>?, width: Float = 1.0, height: Float = 1.0) -> Future<SCNNode?, Never> {
+        return Future { promise in
+            var node: SCNNode? = SCNNode()
+            
+            guard let url = URL(string: imageURL) else {
+                promise(.success(nil))
+                return
+            }
+            
+            let task = URLSession.shared.dataTask(with: url) { data, response, error in
+                guard let data = data, let image = UIImage(data: data) else {
+                    print("Unable to load image from URL: \(imageURL)")
+                    promise(.success(nil))
+                    return
+                }
+                
+                // Create a plane geometry with the specified dimensions
+                let plane = SCNPlane(width: CGFloat(width), height: CGFloat(height))
+                
+                // Create material with the image
+                let material = SCNMaterial()
+                material.diffuse.contents = image
+                material.isDoubleSided = true
+                plane.materials = [material]
+                
+                node?.geometry = plane
+                node?.name = name
+                
+                // Rotate plane to face up (planes are vertical by default in SceneKit)
+                node?.eulerAngles.x = -.pi / 2
+                
+                if let transform = transformation {
+                    node?.transform = deserializeMatrix4(transform)
+                }
+                
+                promise(.success(node))
+            }
+            
+            task.resume()
+        }
+    }
+    
 }

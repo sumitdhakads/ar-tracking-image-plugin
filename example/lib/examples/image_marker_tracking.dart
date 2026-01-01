@@ -50,19 +50,20 @@ class _ImageMarkerTrackingState extends State<ImageMarkerTracking> {
     this.arSessionManager!.onImageDetected = onImageDetected;
   }
 
-  void onImageDetected(String imageName, Matrix4 transformation) {
+  void onImageDetected(String imageName, Matrix4 transformation, double width, double height) {
     print("Image detected: $imageName");
+    print("Image dimensions: ${width}m x ${height}m");
 
     // Convert transformation matrix to position
     Vector3 position = transformation.getTranslation();
     print("Image '$imageName' detected at position: $position");
 
-    // Automatically place an object on the detected image
-    placeObjectOnImage(imageName, transformation);
+    // Automatically place an object on the detected image with dimensions matching the tracked image
+    placeObjectOnImage(imageName, transformation, width, height);
   }
 
   Future<void> placeObjectOnImage(
-      String imageName, Matrix4 transformation) async {
+      String imageName, Matrix4 transformation, double trackedWidth, double trackedHeight) async {
     try {
       // Create a new anchor at the image position
       var imageAnchor = ARPlaneAnchor(transformation: transformation);
@@ -79,33 +80,35 @@ class _ImageMarkerTrackingState extends State<ImageMarkerTracking> {
 
         anchor = imageAnchor;
 
-        var modelUrl = "Models/Chicken_01/Chicken_01.gltf";
+        // Option 1: Place a 3D model on the detected image
+        // var modelUrl = "Models/Chicken_01/Chicken_01.gltf";
+        // double scale = 0.05;
+        // var imageNode = ARNode(
+        //   type: NodeType.localGLTF2,
+        //   uri: modelUrl,
+        //   transformation: Matrix4(
+        //     scale, 0, 0, 0,
+        //     0, scale, 0, 0,
+        //     0, 0, scale, 0,
+        //     0, 0, 0, scale,
+        //   ),
+        //   position: Vector3(0.0, 0.0, 0.0),
+        //   rotation: Vector4(1.0, 0.0, 0.0, 0.0),
+        // );
 
-        // Create a 3D object to place on the image
-        double scale = 0.05;
+        // Option 2: Place a 2D image on the detected image marker
+        // The dimensions are now automatically set to match the tracked image
+        var imageUrl = "Images/augmented-images-earth.jpg"; // Path to your image asset
         var imageNode = ARNode(
-          type: NodeType.localGLTF2,
-          uri: modelUrl,
-          transformation: Matrix4(
-            scale,
-            scale,
-            scale,
-            scale,
-            scale,
-            scale,
-            scale,
-            scale,
-            scale,
-            scale,
-            scale,
-            scale,
-            scale,
-            scale,
-            scale,
-            scale,
-          ),
+          type: NodeType.localImage,
+          uri: imageUrl,
+          transformation: Matrix4.identity(),
           position: Vector3(0.0, 0.0, 0.0),
           rotation: Vector4(1.0, 0.0, 0.0, 0.0),
+          data: {
+            'width': trackedWidth,  // Automatically use tracked image width
+            'height': trackedHeight, // Automatically use tracked image height
+          },
         );
 
         bool? didAddNodeToAnchor =
@@ -113,7 +116,7 @@ class _ImageMarkerTrackingState extends State<ImageMarkerTracking> {
 
         if (didAddNodeToAnchor == true) {
           node = imageNode;
-          print("Successfully placed object on image: $imageName");
+          print("Successfully placed object on image: $imageName with dimensions ${trackedWidth}m x ${trackedHeight}m");
         } else {
           //arSessionManager!.onError("Adding Node to Image Anchor failed");
         }

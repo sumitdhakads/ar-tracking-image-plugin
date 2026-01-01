@@ -1,1 +1,13 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id "org.jetbrains.kotlin.android" version "2.1.0" apply false
+}
+
 rootProject.name = 'ar_flutter_plugin'

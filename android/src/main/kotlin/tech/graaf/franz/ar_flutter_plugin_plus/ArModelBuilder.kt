@@ -162,6 +162,55 @@ class ArModelBuilder {
 
         return completableFutureNode
     }
+
+    // Creates a node from a given image (PNG/JPG) path or URL. The image loading is asynchronous, so the function returns a completable future of type Node
+    fun makeNodeFromImage(context: Context, transformationSystem: TransformationSystem, objectManagerChannel: MethodChannel, enablePans: Boolean, enableRotation: Boolean, name: String, imagePath: String, transformation: ArrayList<Double>, width: Float = 1.0f, height: Float = 1.0f): CompletableFuture<CustomTransformableNode> {
+        val completableFutureNode: CompletableFuture<CustomTransformableNode> = CompletableFuture()
+
+        val imageNode = CustomTransformableNode(transformationSystem, objectManagerChannel, enablePans, enableRotation)
+
+        // Create texture from the image
+        val sampler = Texture.Sampler.builder()
+                .setMinFilter(Texture.Sampler.MinFilter.LINEAR)
+                .setMagFilter(Texture.Sampler.MagFilter.LINEAR)
+                .setWrapMode(Texture.Sampler.WrapMode.CLAMP_TO_EDGE)
+                .build()
+        
+        Texture.builder()
+                .setSource(context, Uri.parse(imagePath))
+                .setSampler(sampler)
+                .build()
+                .thenAccept { texture: Texture? ->
+                    // Create material with the texture
+                    MaterialFactory.makeOpaqueWithTexture(context, texture)
+                            .thenAccept { material ->
+                                // Create a thin cube (plane-like) with the material
+                                // Using a very thin cube as Sceneform doesn't have a direct makePlane method
+                                val planeRenderable = ShapeFactory.makeCube(
+                                        Vector3(width, 0.001f, height), // Very thin in Y dimension to act as a plane
+                                        Vector3.zero(),
+                                        material
+                                )
+                                imageNode.renderable = planeRenderable
+                                imageNode.name = name
+                                val transform = deserializeMatrix4(transformation)
+                                imageNode.worldScale = transform.first
+                                imageNode.worldPosition = transform.second
+                                imageNode.worldRotation = transform.third
+                                completableFutureNode.complete(imageNode)
+                            }
+                            .exceptionally { throwable ->
+                                completableFutureNode.completeExceptionally(throwable)
+                                null
+                            }
+                }
+                .exceptionally { throwable ->
+                    completableFutureNode.completeExceptionally(throwable)
+                    null
+                }
+
+        return completableFutureNode
+    }
 }
 
 class CustomTransformableNode(transformationSystem: TransformationSystem, objectManagerChannel: MethodChannel, enablePans: Boolean, enableRotation: Boolean) :

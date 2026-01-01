@@ -549,6 +549,101 @@ class IosARView: NSObject, FlutterPlatformView, ARSCNViewDelegate, UIGestureReco
                         promise(.success(false))
                     }
                     break
+                case 5: // localImage - Image from Flutter asset folder
+                    let key = FlutterDartProject.lookupKey(forAsset: dict_node["uri"] as! String)
+                    let data = dict_node["data"] as? Dictionary<String, Any>
+                    let width = ((data?["width"] as? NSNumber)?.floatValue ?? (dict_node["width"] as? NSNumber)?.floatValue) ?? 1.0
+                    let height = ((data?["height"] as? NSNumber)?.floatValue ?? (dict_node["height"] as? NSNumber)?.floatValue) ?? 1.0
+                    
+                    if let node: SCNNode = self.modelBuilder.makeNodeFromImage(name: dict_node["name"] as! String, imagePath: key, transformation: dict_node["transformation"] as? Array<NSNumber>, width: width, height: height) {
+                        if let anchorName = dict_anchor?["name"] as? String, let anchorType = dict_anchor?["type"] as? Int {
+                            switch anchorType{
+                                case 0: //PlaneAnchor
+                                    if let anchor = self.anchorCollection[anchorName]{
+                                        self.sceneView.node(for: anchor)?.addChildNode(node)
+                                        promise(.success(true))
+                                    } else {
+                                        promise(.success(false))
+                                    }
+                                default:
+                                    promise(.success(false))
+                                }
+                        } else {
+                            self.sceneView.scene.rootNode.addChildNode(node)
+                            promise(.success(true))
+                        }
+                        promise(.success(false))
+                    } else {
+                        self.sessionManagerChannel.invokeMethod("onError", arguments: ["Unable to load image \(dict_node["uri"] as! String)"])
+                        promise(.success(false))
+                    }
+                    break
+                case 6: // webImage - Image from the web
+                    let imageURL = dict_node["uri"] as! String
+                    let data = dict_node["data"] as? Dictionary<String, Any>
+                    let width = ((data?["width"] as? NSNumber)?.floatValue ?? (dict_node["width"] as? NSNumber)?.floatValue) ?? 1.0
+                    let height = ((data?["height"] as? NSNumber)?.floatValue ?? (dict_node["height"] as? NSNumber)?.floatValue) ?? 1.0
+                    
+                    self.modelBuilder.makeNodeFromWebImage(name: dict_node["name"] as! String, imageURL: imageURL, transformation: dict_node["transformation"] as? Array<NSNumber>, width: width, height: height)
+                    .sink(receiveCompletion: {
+                        completion in print("Async Image Downloading Task completed: ", completion)
+                    }, receiveValue: { val in
+                        if let node: SCNNode = val {
+                            if let anchorName = dict_anchor?["name"] as? String, let anchorType = dict_anchor?["type"] as? Int {
+                                switch anchorType{
+                                    case 0: //PlaneAnchor
+                                        if let anchor = self.anchorCollection[anchorName]{
+                                            self.sceneView.node(for: anchor)?.addChildNode(node)
+                                            promise(.success(true))
+                                        } else {
+                                            promise(.success(false))
+                                        }
+                                    default:
+                                        promise(.success(false))
+                                    }
+                            } else {
+                                self.sceneView.scene.rootNode.addChildNode(node)
+                                promise(.success(true))
+                            }
+                            promise(.success(false))
+                        } else {
+                            self.sessionManagerChannel.invokeMethod("onError", arguments: ["Unable to load image \(dict_node["name"] as! String)"])
+                            promise(.success(false))
+                        }
+                    }).store(in: &self.cancellableCollection)
+                    break
+                case 7: // fileSystemAppFolderImage - Image from app's documents folder
+                    let paths = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
+                    let documentsDirectory = paths[0]
+                    let relativePath = dict_node["uri"] as! String
+                    let targetPath = documentsDirectory.appendingPathComponent(relativePath).path
+                    let data = dict_node["data"] as? Dictionary<String, Any>
+                    let width = ((data?["width"] as? NSNumber)?.floatValue ?? (dict_node["width"] as? NSNumber)?.floatValue) ?? 1.0
+                    let height = ((data?["height"] as? NSNumber)?.floatValue ?? (dict_node["height"] as? NSNumber)?.floatValue) ?? 1.0
+                    
+                    if let node: SCNNode = self.modelBuilder.makeNodeFromFileSystemImage(name: dict_node["name"] as! String, imagePath: targetPath, transformation: dict_node["transformation"] as? Array<NSNumber>, width: width, height: height) {
+                        if let anchorName = dict_anchor?["name"] as? String, let anchorType = dict_anchor?["type"] as? Int {
+                            switch anchorType{
+                                case 0: //PlaneAnchor
+                                    if let anchor = self.anchorCollection[anchorName]{
+                                        self.sceneView.node(for: anchor)?.addChildNode(node)
+                                        promise(.success(true))
+                                    } else {
+                                        promise(.success(false))
+                                    }
+                                default:
+                                    promise(.success(false))
+                                }
+                        } else {
+                            self.sceneView.scene.rootNode.addChildNode(node)
+                            promise(.success(true))
+                        }
+                        promise(.success(false))
+                    } else {
+                        self.sessionManagerChannel.invokeMethod("onError", arguments: ["Unable to load image \(dict_node["uri"] as! String)"])
+                        promise(.success(false))
+                    }
+                    break
                 default:
                     promise(.success(false))
             }
@@ -880,13 +975,20 @@ class IosARView: NSObject, FlutterPlatformView, ARSCNViewDelegate, UIGestureReco
         let imageName = imageAnchor.referenceImage.name ?? "unknown"
         let transformation = serializeMatrix(imageAnchor.transform)
         
+        // Get physical dimensions of the tracked image
+        let physicalSize = imageAnchor.referenceImage.physicalSize
+        let imageWidth = Double(physicalSize.width)
+        let imageHeight = Double(physicalSize.height)
+        
         print("🔍 iOS Image detected: \(imageName)")
         print("Transform: \(imageAnchor.transform)")
-        print("Reference image size: \(imageAnchor.referenceImage.physicalSize)")
+        print("Reference image size: \(physicalSize.width)m x \(physicalSize.height)m")
         
         let arguments: [String: Any] = [
             "imageName": imageName,
-            "transformation": transformation
+            "transformation": transformation,
+            "width": imageWidth,
+            "height": imageHeight
         ]
         
         sessionManagerChannel.invokeMethod("onImageDetected", arguments: arguments)

@@ -10,7 +10,7 @@ import 'package:vector_math/vector_math_64.dart';
 // Type definitions to enforce a consistent use of the API
 typedef ARHitResultHandler = void Function(List<ARHitTestResult> hits);
 typedef ARImageDetectionResultHandler = void Function(
-    String imageName, Matrix4 transformation);
+    String imageName, Matrix4 transformation, double width, double height);
 
 /// Manages the session configuration, parameters and events of an [ARView]
 class ARSessionManager {
@@ -132,7 +132,9 @@ class ARSessionManager {
             final imageName = arguments['imageName'] as String;
             final transformation = MatrixConverter()
                 .fromJson(arguments['transformation'] as List<dynamic>);
-            onImageDetected!(imageName, transformation);
+            final width = (arguments['width'] as num?)?.toDouble() ?? 0.2;
+            final height = (arguments['height'] as num?)?.toDouble() ?? 0.2;
+            onImageDetected!(imageName, transformation, width, height);
           }
           break;
         case 'dispose':

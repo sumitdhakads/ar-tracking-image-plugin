@@ -835,6 +835,104 @@ internal class AndroidARView(
                                 null // return null because java expects void return (in java, void has no instance, whereas in Kotlin, this closure returns a Unit which has one instance)
                             }
                 }
+                5 -> { // localImage - Image from Flutter asset folder
+                    val loader: FlutterLoader = FlutterInjector.instance().flutterLoader()
+                    val key: String = loader.getLookupKeyForAsset(dict_node["uri"] as String)
+                    val data = dict_node["data"] as? Map<String, Any>
+                    val width = ((data?.get("width") as? Double) ?: (dict_node["width"] as? Double))?.toFloat() ?: 1.0f
+                    val height = ((data?.get("height") as? Double) ?: (dict_node["height"] as? Double))?.toFloat() ?: 1.0f
+
+                    modelBuilder.makeNodeFromImage(viewContext, transformationSystem, objectManagerChannel, enablePans, enableRotation, dict_node["name"] as String, key, dict_node["transformation"] as ArrayList<Double>, width, height)
+                            .thenAccept{node ->
+                                val anchorName: String? = dict_anchor?.get("name") as? String
+                                val anchorType: Int? = dict_anchor?.get("type") as? Int
+                                if (anchorName != null && anchorType != null) {
+                                    val anchorNode = arSceneView.scene.findByName(anchorName) as AnchorNode?
+                                    if (anchorNode != null) {
+                                        anchorNode.addChild(node)
+                                        completableFutureSuccess.complete(true)
+                                    } else {
+                                        completableFutureSuccess.complete(false)
+                                    }
+                                } else {
+                                    arSceneView.scene.addChild(node)
+                                    completableFutureSuccess.complete(true)
+                                }
+                                completableFutureSuccess.complete(false)
+                            }
+                            .exceptionally { throwable ->
+                                val mainHandler = Handler(viewContext.mainLooper)
+                                val runnable = Runnable {sessionManagerChannel.invokeMethod("onError", listOf("Unable to load image " +  dict_node["uri"] as String)) }
+                                mainHandler.post(runnable)
+                                completableFutureSuccess.completeExceptionally(throwable)
+                                null
+                            }
+                }
+                6 -> { // webImage - Image from the web
+                    val imageUrl = dict_node["uri"] as String
+                    val data = dict_node["data"] as? Map<String, Any>
+                    val width = ((data?.get("width") as? Double) ?: (dict_node["width"] as? Double))?.toFloat() ?: 1.0f
+                    val height = ((data?.get("height") as? Double) ?: (dict_node["height"] as? Double))?.toFloat() ?: 1.0f
+
+                    modelBuilder.makeNodeFromImage(viewContext, transformationSystem, objectManagerChannel, enablePans, enableRotation, dict_node["name"] as String, imageUrl, dict_node["transformation"] as ArrayList<Double>, width, height)
+                            .thenAccept{node ->
+                                val anchorName: String? = dict_anchor?.get("name") as? String
+                                val anchorType: Int? = dict_anchor?.get("type") as? Int
+                                if (anchorName != null && anchorType != null) {
+                                    val anchorNode = arSceneView.scene.findByName(anchorName) as AnchorNode?
+                                    if (anchorNode != null) {
+                                        anchorNode.addChild(node)
+                                        completableFutureSuccess.complete(true)
+                                    } else {
+                                        completableFutureSuccess.complete(false)
+                                    }
+                                } else {
+                                    arSceneView.scene.addChild(node)
+                                    completableFutureSuccess.complete(true)
+                                }
+                                completableFutureSuccess.complete(false)
+                            }
+                            .exceptionally { throwable ->
+                                val mainHandler = Handler(viewContext.mainLooper)
+                                val runnable = Runnable {sessionManagerChannel.invokeMethod("onError", listOf("Unable to load image " +  dict_node["uri"] as String)) }
+                                mainHandler.post(runnable)
+                                completableFutureSuccess.completeExceptionally(throwable)
+                                null
+                            }
+                }
+                7 -> { // fileSystemAppFolderImage - Image from app's documents folder
+                    val documentsPath = viewContext.getApplicationInfo().dataDir
+                    val assetPath = documentsPath + "/app_flutter/" + dict_node["uri"] as String
+                    val data = dict_node["data"] as? Map<String, Any>
+                    val width = ((data?.get("width") as? Double) ?: (dict_node["width"] as? Double))?.toFloat() ?: 1.0f
+                    val height = ((data?.get("height") as? Double) ?: (dict_node["height"] as? Double))?.toFloat() ?: 1.0f
+
+                    modelBuilder.makeNodeFromImage(viewContext, transformationSystem, objectManagerChannel, enablePans, enableRotation, dict_node["name"] as String, assetPath, dict_node["transformation"] as ArrayList<Double>, width, height)
+                            .thenAccept{node ->
+                                val anchorName: String? = dict_anchor?.get("name") as? String
+                                val anchorType: Int? = dict_anchor?.get("type") as? Int
+                                if (anchorName != null && anchorType != null) {
+                                    val anchorNode = arSceneView.scene.findByName(anchorName) as AnchorNode?
+                                    if (anchorNode != null) {
+                                        anchorNode.addChild(node)
+                                        completableFutureSuccess.complete(true)
+                                    } else {
+                                        completableFutureSuccess.complete(false)
+                                    }
+                                } else {
+                                    arSceneView.scene.addChild(node)
+                                    completableFutureSuccess.complete(true)
+                                }
+                                completableFutureSuccess.complete(false)
+                            }
+                            .exceptionally { throwable ->
+                                val mainHandler = Handler(viewContext.mainLooper)
+                                val runnable = Runnable {sessionManagerChannel.invokeMethod("onError", listOf("Unable to load image " +  dict_node["uri"] as String)) }
+                                mainHandler.post(runnable)
+                                completableFutureSuccess.completeExceptionally(throwable)
+                                null
+                            }
+                }
                 else -> {
                     completableFutureSuccess.complete(false)
                 }
@@ -988,16 +1086,22 @@ internal class AndroidARView(
                         val imageName = augmentedImage.name ?: "unknown"
                         val centerPose = augmentedImage.centerPose
                         
+                        // Get physical dimensions of the tracked image
+                        val imageWidth = augmentedImage.extentX
+                        val imageHeight = augmentedImage.extentZ
+                        
                         // Convert pose to transformation matrix and send to Flutter
                         val transformation = serializePose(centerPose)
                         
                         val arguments = HashMap<String, Any>()
                         arguments["imageName"] = imageName
                         arguments["transformation"] = transformation
+                        arguments["width"] = imageWidth.toDouble()
+                        arguments["height"] = imageHeight.toDouble()
                         
                         sessionManagerChannel.invokeMethod("onImageDetected", arguments)
                         
-                        Log.d(TAG, "Image detected with full tracking: $imageName")
+                        Log.d(TAG, "Image detected with full tracking: $imageName, size: ${imageWidth}m x ${imageHeight}m")
                     } else {
                         Log.d(TAG, "Image tracking method not full: ${augmentedImage.name} - ${augmentedImage.trackingMethod}")
                     }
